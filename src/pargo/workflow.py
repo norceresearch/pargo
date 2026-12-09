@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from json import dumps
+from os import environ
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -23,6 +24,7 @@ from .argo_types.primitives import (
     TTLStrategy,
 )
 from .argo_types.workflows import (
+    ScriptTemplate,
     StepsTemplate,
     Task,
     WorkflowResource,
@@ -141,16 +143,24 @@ class Workflow(BaseModel):
         return self.trigger_on
 
     @property
+    def nodes(self) -> tuple[Node, ...]:
+        """
+        The stages of the workflow, in the order `next` added them.
+
+        For reading what a workflow is made of: which tasks it runs, which
+        workflows it launches and whether it tolerates their failure. A copy, so
+        `next` stays the only way to change a workflow.
+        """
+        return tuple(self._nodes)
+
+    @property
     def child_workflows(self) -> list[Workflow]:
         """
         Workflows this one launches as children, across all of its stages.
-
-        Lets callers draw the dependency graph of a fan-out without reaching
-        into the node list, which stays private.
         """
         return [
             workflow
-            for node in self._nodes
+            for node in self.nodes
             if isinstance(node, WorkflowNode)
             for workflow in node.task
         ]
@@ -183,9 +193,19 @@ class Workflow(BaseModel):
             data.update((k, parameters[k]) for k in data.keys() & parameters.keys())
 
         self.data_path.write_text(dumps(data))
-        for step in self._nodes:
-            data = step.run(data)
-            self.data_path.write_text(dumps(data))
+        # What a pod reads its workflow's name from, so hooks see the same
+        # locally. Restored afterwards: this may be a child of a running workflow.
+        parent = environ.get("PARGO_WORKFLOW")
+        environ["PARGO_WORKFLOW"] = self.name
+        try:
+            for step in self._nodes:
+                data = step.run(data)
+                self.data_path.write_text(dumps(data))
+        finally:
+            if parent is None:
+                del environ["PARGO_WORKFLOW"]
+            else:
+                environ["PARGO_WORKFLOW"] = parent
         logger.info("Workflow ended")
 
     def to_argo(self):
@@ -210,6 +230,14 @@ class Workflow(BaseModel):
             steps.steps.append([s])
             templates.extend(t)
             arguments = self._next_argument(ind, node.argo_name)
+
+        # Every pod is told which workflow it runs in; hooks get it as
+        # TaskContext.workflow
+        for template in templates:
+            if isinstance(template, ScriptTemplate) and template.script.env is not None:
+                template.script.env.append(
+                    Parameter(name="PARGO_WORKFLOW", value=self.name)
+                )
 
         spec = WorkflowSpec(
             entrypoint="main",

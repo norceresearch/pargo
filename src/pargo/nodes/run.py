@@ -10,6 +10,8 @@ from typing import Any
 
 from loguru import logger
 
+from .. import hooks
+
 
 def run(
     task_name: str,
@@ -21,8 +23,20 @@ def run(
     module = import_module(module_name)
     func = getattr(module, task_name)
 
+    available = {**data, **item}
+
+    # After the import: that is what registers the application's hooks in a pod
+    context = hooks.TaskContext(
+        workflow=environ.get("PARGO_WORKFLOW"),
+        task=task_name,
+        module=module_name,
+        data=dict(available),
+    )
+    for hook in hooks._before_task:
+        hook(context)
+
     sig = signature(func)
-    inputs = {k: v for k, v in {**data, **item}.items() if k in sig.parameters}
+    inputs = {k: v for k, v in available.items() if k in sig.parameters}
     result = func(**inputs)
     return result
 

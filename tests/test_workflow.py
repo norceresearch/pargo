@@ -10,7 +10,8 @@ import pytest
 from pydantic_core._pydantic_core import ValidationError
 
 import tests.utils as test_utils
-from pargo import Foreach, When, Workflow
+from pargo import Foreach, StepNode, When, Workflow, WorkflowNode, before_task
+from pargo import hooks as pargo_hooks
 from pargo.nodes.import_path import import_path
 from pargo.utils import add_item, boom, choice, double, get_items, triple, void
 
@@ -396,6 +397,63 @@ def test_workflow_child_workflows():
         "testflow1",
     ]
     assert Workflow.new("plainflow").next(double).child_workflows == []
+
+
+def test_workflow_nodes():
+    """Test that nodes shows the stages in order, and what each one is."""
+    child = Workflow.new("child").next(void)
+    flow = (
+        Workflow.new("flow", parameters={"x": 1})
+        .next([child], continue_on_failure=True)
+        .next(child)
+        .next(double)
+    )
+
+    tolerant, strict, step = flow.nodes
+    assert isinstance(tolerant, WorkflowNode) and tolerant.continue_on_failure
+    assert isinstance(strict, WorkflowNode) and not strict.continue_on_failure
+    assert tolerant.task == [child]
+    assert isinstance(step, StepNode) and step.task is double
+
+    # A copy: next is the only way to add a stage
+    assert isinstance(flow.nodes, tuple)
+    assert len(flow.next(triple).nodes) == 4
+
+
+def test_workflow_run_tells_hooks_which_workflow_a_task_belongs_to(monkeypatch):
+    """Test that a hook sees the child's name inside a child, and the parent's after."""
+    seen = []
+    monkeypatch.setattr(pargo_hooks, "_before_task", [])
+    before_task(lambda context: seen.append((context.workflow, context.task)))
+    monkeypatch.delenv("PARGO_WORKFLOW", raising=False)
+
+    child = Workflow.new("child").next(void)
+    failing = Workflow.new("failing").next(boom)
+    parent = (
+        Workflow.new("parent", parameters={"x": 1})
+        .next([child, failing], continue_on_failure=True)
+        .next(double)
+    )
+    parent.run()
+
+    assert seen == [("child", "void"), ("failing", "boom"), ("parent", "double")]
+    assert "PARGO_WORKFLOW" not in environ
+
+
+def test_workflow_yaml_tells_every_pod_its_workflow():
+    """Test that each script template, whatever kind of node made it, carries the name."""
+    flow = (
+        Workflow.new("testflow", parameters={"x": 3})
+        .next(double)
+        .next(When(choice).then(double).otherwise(triple))
+        .next(Foreach(get_items).then(add_item))
+        .next(Workflow.new("child").next(void))
+    )
+    scripts = [t for t in flow.to_argo().spec.templates if hasattr(t, "script")]
+    assert len(scripts) >= 6
+    for template in scripts:
+        env = {e.name: e.value for e in template.script.env}
+        assert env["PARGO_WORKFLOW"] == "testflow", template.name
 
 
 def test_workflow_group_continue_on_failure(tmp_path):
