@@ -151,6 +151,11 @@ still shows as failed, both in the parent's step and on its own `Workflow`, but 
 parent itself ends up `Succeeded`. Argo has no way to keep the parent `Failed` while
 still running the steps after it (argoproj/argo-workflows#12530).
 
+A `continue_on_failure` step leaves the parent green whatever its children did, so
+anything the parent should say about a child that did not deliver has to come from
+the parent's own tasks. See [Hooks](#hooks) for a way to do that for every workflow
+at once.
+
 # Memoization
 
 When several parents share a child, set `memoize` on the child so it runs once per
@@ -182,6 +187,49 @@ them usable as filters in the Argo UI:
 ```python
 Workflow.new(name="report-x", labels={"kind": "report"})
 ```
+
+# Inspecting a workflow
+
+`nodes` is what a workflow is made of, in the order `next` added it: a `StepNode`
+for a task, a `WorkflowNode` for a step that launches other workflows, a `When` or
+a `Foreach`. It is a copy; `next` stays the only way to change a workflow.
+
+```python
+from pargo import WorkflowNode
+
+tolerated = [
+    child.name
+    for node in groupflow.nodes
+    if isinstance(node, WorkflowNode) and node.continue_on_failure
+    for child in node.task
+]
+```
+
+`child_workflows` is the shorthand for every workflow launched, across all steps.
+
+# Hooks
+
+A hook runs right before every task: steps, `When` conditions and `Foreach` item
+lists alike, locally and on Argo. It is for what an application wants around all of
+its workflows without writing it into each task.
+
+```python
+from pargo import TaskContext, before_task
+
+@before_task
+def announce(context: TaskContext):
+    print(f"{context.workflow}: starting {context.task} with {context.data}")
+```
+
+`context.workflow` is the name of the workflow the task belongs to, which together
+with `nodes` tells a hook where in the workflow it is. Each task on Argo runs in a
+pod of its own, so register hooks at import time, in a module that every task's
+module imports. A hook runs in the task's process, with its environment and
+secrets, and an exception it raises fails the task.
+
+Pods read the workflow's name from `PARGO_WORKFLOW`, which is written into the
+manifests. A pod from a manifest generated before that has `context.workflow` as
+`None`.
 
 # Configuration
 
