@@ -106,7 +106,7 @@ jobs:
             argo: v4.1.2
           # Latest versions
           - k8s: v1.37.0
-            argo: v4.1.2
+            argo: v4.1.7
     env:
       ARGO_VERSION: ${{ matrix.argo }}
       # Drives both the generated manifests and kubectl below. `default` is the
