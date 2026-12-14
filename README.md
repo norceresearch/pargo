@@ -16,7 +16,9 @@ The library is inspired by [`metaflow`](https://github.com/Netflix/metaflow) and
 
 # Installation
 
-Can be installed from git. Should be available on PyPI soon.
+```
+pip install pargo
+```
 
 # Documentation
 
