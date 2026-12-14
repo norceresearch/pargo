@@ -1,33 +1,35 @@
 [project]
 name = "pargo"
 version = "0.1.0"
-description = "Add your description here"
+description = "Lightweight Python library for creating Argo Workflows"
 readme = "README.md"
+license = "MIT"
 authors = [
-    { name = "Anders Ohma", email = "anoh@norceresearch.no" }
+  { name = "Anders Ohma", email = "anoh@norceresearch.no" },
+  { name = "Miles Granger", email = "mgra@norceresearch.no" },
 ]
 requires-python = ">=3.10"
-dependencies = [
-    "pyyaml>6.0",
-    "loguru>=0.7.3",
-    "pydantic>=2.11.3",
-]
+dependencies = ["pyyaml>6.0", "loguru>=0.7.3", "pydantic>=2.11.3"]
+
+[project.urls]
+Repository = "https://github.com/norceresearch/pargo"
+Documentation = "https://norceresearch.github.io/pargo/"
 
 [project.scripts]
 pargo = "pargo.cli.main:cli"
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]           # 77: SPDX license string
 build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
-    "pyright>=1.1.400",
-    "pre-commit>=4.0.1",
-    "pytest>=8.3.5",
-    "ruff-lsp>=0.0.62",
-    "pdoc>=16.0.0",
-    "pytest-xdist>=3.8.0",
+  "pyright>=1.1.400",
+  "pre-commit>=4.0.1",
+  "pytest>=8.3.5",
+  "ruff-lsp>=0.0.62",
+  "pdoc>=16.0.0",
+  "pytest-xdist>=3.8.0",
 ]
 
 [tool.ruff]
