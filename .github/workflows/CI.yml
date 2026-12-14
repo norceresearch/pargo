@@ -7,6 +7,11 @@ on:
   pull_request:
     branches:
       - main
+  # Publishing a GitHub release (tag vX.Y.Z) uploads to PyPI, see pypi-publish below.
+  release:
+    types:
+      - released
+      - prereleased
   workflow_dispatch:
 
 permissions:
@@ -229,3 +234,52 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+  build:
+    name: Build distributions
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Check tag matches package version
+        if: github.event_name == 'release'
+        run: |
+          VERSION=$(uv version --short)
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' does not match package version 'v${VERSION}'; update pyproject.toml before tagging a release."
+            exit 1
+          fi
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  # PyPI trusted publishing (OIDC), so there is no token. The publisher registered on
+  # PyPI must match this repository, workflow file name and environment name.
+  pypi-publish:
+    name: Upload release to PyPI
+    if: github.event_name == 'release'
+    needs: [build, tests_matrix, integration]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pargo
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish package distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
