@@ -1,5 +1,10 @@
 # What is Pargo?
 
+[![CI](https://github.com/norceresearch/pargo/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/norceresearch/pargo/actions/workflows/CI.yml)
+[![PyPI](https://img.shields.io/pypi/v/pargo.svg)](https://pypi.org/project/pargo)
+[![Downloads](https://pepy.tech/badge/pargo/month)](https://pepy.tech/project/pargo)
+[![License](https://img.shields.io/github/license/norceresearch/pargo.svg)](https://github.com/norceresearch/pargo/blob/main/LICENSE)
+
 Pargo is a lightweight Python library for creating Argo Workflows. Key features:
 
 - Generate manifests that can be synced to Argo Workflows using GitOps such as Flux or ArgoCD.
